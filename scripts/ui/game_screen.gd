@@ -48,6 +48,7 @@ func _ready() -> void:
 	_build_speed_buttons()
 	_build_legend()
 	_build_missions()
+	_style_stats_panel()
 	%UpgradeBtn.pressed.connect(func(): Audio.sfx(&"click"); upgrade_panel.open())
 	%MenuBtn.pressed.connect(_open_menu)
 	%NextBtn.pressed.connect(func(): Game.step_turn())
@@ -59,6 +60,7 @@ func _ready() -> void:
 	sim.auto_build_focus = sim.start_province
 	_build_reveal()
 	_welfare_row()
+	_build_progress_rows()
 	_refresh()
 	if Game.just_loaded:
 		Game.just_loaded = false
@@ -77,7 +79,7 @@ func _show_start_card() -> void:
 	feed.push(Game.db.ui.feed_start, "Tim KKN tiba di %s" % p.display_name, "%s  |  %s" % [p.display_name, sim.date_text()],
 		"Tim %s membawa %s." % [sim.community_name, e.display_name])
 	modal.show_card("KKN Tematik Dimulai", null,
-		"Tim %s tiba di %s membawa %s.\n\nKamu punya %d minggu (6 bulan) sebelum tim pulang. Pembangkit pertama sedang dibangun bersama warga. Setelah terbukti menyala, warga sekitar akan ikut membangun sendiri. Selesaikan misi KKN di kiri layar, dan perkuat warga lewat Pohon Upgrade (U) agar desa tetap menyala setelah kalian pergi.\n\nPetunjuk di bagian atas layar akan menuntunmu di menit-menit pertama." % [sim.community_name, p.display_name, e.display_name, Game.db.config.kkn_ticks],
+		"Tim %s tiba di %s membawa %s.\n\nKamu punya %d minggu sebelum tim pulang. Pastikan desa tetap menyala setelah kalian pergi." % [sim.community_name, p.display_name, e.display_name, Game.db.config.kkn_ticks],
 		"Spasi = jeda, 1/2/3 = kecepatan, U = pohon upgrade, Tab = lipat/buka panel, Esc = menu & panduan.", ["Mulai"])
 
 
@@ -86,6 +88,9 @@ func _process(delta: float) -> void:
 		_process_outro(delta)
 		return
 	_update_hints(delta)
+	_mission_wait = maxf(0.0, _mission_wait - delta)
+	if _missions_pending():
+		_refresh_missions()
 	_combo_time = maxf(0.0, _combo_time - delta)
 	_fit_panels()
 	_sync_map_village()
@@ -156,6 +161,7 @@ func _refresh() -> void:
 	%FossilLabel.text = "Fosil %s" % Simulation.ribu(sim.desa_fossil())
 	%DarkLabel.text = "Gelap %s" % Simulation.ribu(sim.desa_dark())
 	access_bar.set_values(sim.desa_independent(), sim.desa_lit(), sim.desa_fossil(), sim.desa_dark(), cfg.win_access)
+	_refresh_progress_rows()
 	resistance_bar.set_values(sim.blue, sim.red)
 	%ResistanceLabel.text = "%d%%" % int(sim.total_resistance())
 	%DateLabel.text = sim.date_text()
@@ -186,7 +192,8 @@ func _refresh_tooltips() -> void:
 		row.mouse_filter = Control.MOUSE_FILTER_PASS
 	var m_total: float = (b["m_dasar"] + b["m_mandiri"]) * per_month
 	# Pemasukan per bulan langsung terlihat di HUD; kursor "?" menandakan ada penjelasan.
-	%PointsLabel.text = "Poin Dukungan: %d  (+%s/bln)" % [int(sim.points), ("%.1f" % p_total).replace(".", ",")]
+	%PointsLabel.text = "Poin Dukungan: %d" % int(sim.points)
+	_points_rate.text = "+%s/bln" % ("%.1f" % p_total).replace(".", ",")
 	$StatsPanel/VBox/MoneyRow/Label.text = "Ekonomi +%s/bln" % ("%.1f" % m_total).replace(".", ",")
 	for row: Control in [$StatsPanel/VBox/PointsRow, $StatsPanel/VBox/MoneyRow, _welfare_row()]:
 		row.mouse_default_cursor_shape = Control.CURSOR_HELP
@@ -213,6 +220,25 @@ func _welfare_row() -> HBoxContainer:
 		var bar: ProgressBar = row.get_node("WelfareBar")
 		bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	return row
+
+
+## Hierarki teks panel kiri (playtest: tidak jelas mana yang penting):
+##   nama tim (judul) > Poin dan Ekonomi (terang) > tanggal, tahap, laju per bulan (redup).
+var _points_rate: Label
+
+
+func _style_stats_panel() -> void:
+	%DateLabel.add_theme_color_override("font_color", Palette.MUTED)
+	%StageLabel.modulate = Color.WHITE
+	%StageLabel.add_theme_color_override("font_color", Palette.LIT.darkened(0.15))
+	%PointsLabel.add_theme_color_override("font_color", Palette.CREAM)
+	_points_rate = Label.new()
+	_points_rate.add_theme_font_size_override("font_size", 16)
+	_points_rate.add_theme_color_override("font_color", Palette.MUTED)
+	_points_rate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	$StatsPanel/VBox/PointsRow.add_child(_points_rate)
+	# Jarak kecil sebelum baris Poin supaya terpisah dari tanggal/tahap.
+	$StatsPanel/VBox.add_theme_constant_override("separation", 2)
 
 
 func _stage_name(stage: int) -> String:
@@ -273,7 +299,21 @@ func _build_legend() -> void:
 	note.add_theme_color_override("font_color", Palette.MUTED)
 	note.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(note)
-	$TopPanel/VBox.add_child(row)
+	# Legenda peta tidak berhubungan dengan bar mekanik: dipindah ke panel sendiri di atas bar
+	# kecepatan (bawah tengah), dekat peta yang dijelaskannya.
+	var panel := PanelContainer.new()
+	panel.name = "LegendPanel"
+	panel.mouse_filter = Control.MOUSE_FILTER_PASS
+	panel.modulate.a = 0.92
+	panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	panel.offset_top = $BottomBar.offset_top - 8.0
+	panel.offset_bottom = $BottomBar.offset_top - 4.0
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	panel.add_child(row)
+	add_child(panel)
+	move_child(panel, $BottomBar.get_index())
 	for id in Game.sim.energies:
 		_known_energies[id] = true
 	_refresh_legend()
@@ -329,14 +369,102 @@ func _update_auto_text() -> void:
 	_auto_btn.text = "Otomatis: Nyala" if Game.sim.auto_build else "Otomatis: Mati"
 
 
+## Pelacak misi: tiap misi masuk dengan bergeser dari kiri, kilau, dan suara. Misi yang selesai
+## berkedip hijau sebentar lalu menghilang, supaya daftar hanya berisi yang masih perlu dikerjakan.
+var _mission_done_label: Label
+var _mission_wait := 0.4  # detik setelah layar dibuka (kartu pembuka muncul sedikit terlambat)
+
+
 func _build_missions() -> void:
 	var list: VBoxContainer = %MissionList
+	list.add_theme_constant_override("separation", 4)
+	%KknTimeLabel.add_theme_color_override("font_color", Palette.MUTED)
 	for m in Game.db.missions:
-		var l := Label.new()
+		var row := MarginContainer.new()
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var l := RichTextLabel.new()
+		l.bbcode_enabled = true
+		l.fit_content = true
+		l.scroll_active = false
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		l.add_theme_font_size_override("font_size", 16)
-		list.add_child(l)
-		_mission_labels[m.id] = [l, m]
+		l.add_theme_font_size_override("normal_font_size", 16)
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(l)
+		var overlay := Control.new()
+		overlay.clip_contents = true
+		overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(overlay)
+		var shine := ColorRect.new()
+		shine.color = Color(1, 0.95, 0.75, 0.0)
+		shine.size = Vector2(22, 64)
+		shine.position = Vector2(-30, 0)
+		shine.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		overlay.add_child(shine)
+		row.visible = false
+		list.add_child(row)
+		_mission_labels[m.id] = {"row": row, "label": l, "shine": shine, "data": m, "state": &"new"}
+	_mission_done_label = Label.new()
+	_mission_done_label.text = "Semua misi selesai!"
+	_mission_done_label.add_theme_font_size_override("font_size", 16)
+	_mission_done_label.add_theme_color_override("font_color", Palette.INDEPENDENT)
+	_mission_done_label.visible = false
+	list.add_child(_mission_done_label)
+
+
+func _missions_pending() -> bool:
+	if modal.is_busy() or _mission_wait > 0.0 or not Game.sim.kkn_active:
+		return false
+	for id in _mission_labels:
+		if _mission_labels[id]["state"] == &"new":
+			return true
+	return false
+
+
+func _mission_text(m: MissionData, done: bool) -> String:
+	if done:
+		return "[color=#7be495][x] %s[/color]" % m.text
+	# Spasi tak terputus: "+3 P" tidak terpotong ke baris baru.
+	return "[color=#f5ebd1][ ] %s[/color]\u00a0\u00a0[color=#ffc440]+%d\u00a0P[/color]" % [m.text, int(m.reward_points)]
+
+
+func _shine(e: Dictionary, color: Color, delay: float) -> void:
+	var shine: ColorRect = e["shine"]
+	var row: Control = e["row"]
+	var t := shine.create_tween()
+	t.tween_interval(delay)
+	t.tween_callback(func():
+		shine.size.y = row.size.y
+		shine.position.x = -30.0
+		shine.color = color)
+	t.tween_property(shine, "position:x", row.size.x + 10.0, 0.5).set_trans(Tween.TRANS_SINE)
+	t.tween_callback(func(): shine.color.a = 0.0)
+
+
+func _animate_mission_in(e: Dictionary, delay: float) -> void:
+	var row: MarginContainer = e["row"]
+	row.visible = true
+	row.modulate.a = 0.0
+	row.add_theme_constant_override("margin_left", 48)
+	var t := row.create_tween()
+	t.tween_interval(delay)
+	t.tween_callback(func(): Audio.sfx(&"news"))
+	t.set_parallel(true)
+	t.tween_property(row, "modulate:a", 1.0, 0.3)
+	t.tween_method(func(v: float): row.add_theme_constant_override("margin_left", int(v)), 48.0, 0.0, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_shine(e, Color(1, 0.95, 0.75, 0.5), delay + 0.3)
+
+
+func _animate_mission_done(e: Dictionary) -> void:
+	var row: MarginContainer = e["row"]
+	Audio.sfx(&"point")
+	_shine(e, Color(0.6, 1.0, 0.7, 0.45), 0.0)
+	var t := row.create_tween()
+	t.tween_interval(2.2)
+	t.tween_property(row, "modulate:a", 0.0, 0.4)
+	t.tween_callback(func():
+		row.visible = false
+		e["state"] = &"gone"
+		_refresh_missions())
 
 
 func _refresh_missions() -> void:
@@ -345,13 +473,33 @@ func _refresh_missions() -> void:
 	if not sim.kkn_active:
 		return
 	%KknTimeLabel.text = "Sisa masa KKN: %d minggu" % sim.kkn_weeks_left()
+	var delay := 0.0
+	var any_left := false
 	for id in _mission_labels:
-		var l: Label = _mission_labels[id][0]
-		var m: MissionData = _mission_labels[id][1]
+		var e: Dictionary = _mission_labels[id]
+		var m: MissionData = e["data"]
 		var done := sim.completed_missions.has(id)
-		# Spasi tak terputus: "(+3 P)" tidak terpotong ke baris baru.
-		l.text = ("[x] " if done else "[ ] ") + m.text + ("" if done else "\u00a0\u00a0(+%d\u00a0P)" % int(m.reward_points))
-		l.modulate = Palette.INDEPENDENT if done else Palette.CREAM
+		var label: RichTextLabel = e["label"]
+		match e["state"]:
+			&"new":
+				if modal.is_busy() or _mission_wait > 0.0:
+					any_left = true
+					continue  # tunggu kartu pembuka ditutup supaya animasinya terlihat
+				if done:
+					e["state"] = &"gone"  # sudah selesai sebelum disimpan: tidak perlu tampil
+				else:
+					label.text = _mission_text(m, false)
+					e["state"] = &"active"
+					_animate_mission_in(e, delay)
+					delay += 0.25
+			&"active":
+				if done:
+					label.text = _mission_text(m, true)
+					e["state"] = &"done"
+					_animate_mission_done(e)
+		if e["state"] != &"gone":
+			any_left = true
+	_mission_done_label.visible = not any_left
 
 
 ## Klik sel kloter di peta: buka wilayahnya dan pilih kloter itu di panel kanan.
@@ -510,15 +658,29 @@ func _on_event(e: EventData, province_id: StringName) -> void:
 	var title := ("BENCANA: " if e.is_disaster else "") + e.title
 	feed.push(e.image, title, "%s, %s  |  %s" % [ctx["village"], ctx["province"], Game.sim.date_text()], e.body.format(ctx))
 	if e.auto_resolve:
-		# Tanpa pilihan: Kesiapan (upgrade + Komunitas) menentukan hasilnya.
-		var r: Dictionary = Game.sim.resolve_event(e, province_id)
-		var body: String = e.body.format(ctx) + "\n\n"
-		body += ("SIAP" if r["success"] else "TIDAK SIAP") + " (kesiapan %d%%). " % int(r["ready"] * 100.0) + r["text"]
-		if not r["success"]:
-			var helps: Array[String] = Game.sim.event_helpers(e)
-			if not helps.is_empty():
-				body += "\nBantu lain kali: %s." % ", ".join(helps)
-		modal.show_card(title, e.image, body, e.fact, ["Lanjut"])
+		# Tiga pilihan (playtest: pemain ingin ikut menentukan hasil). Kesiapan dari upgrade dan
+		# Komunitas tetap jadi dasar peluang; Poin atau Ekonomi bisa dipakai untuk menaikkannya.
+		var sim := Game.sim
+		var body: String = e.body.format(ctx) + "\n\nKesiapan warga: %d%%. Bagaimana kamu menghadapinya?" % int(sim.event_readiness(e, province_id) * 100.0)
+		var names := ["Serahkan ke warga", "Tim siaga: -%d Poin" % int(Game.db.config.event_points_cost),
+			"Dana darurat: -%d Ekonomi" % int(Game.db.config.event_money_cost)]
+		var labels: Array = []
+		var blocked: Array = []
+		for i in Simulation.EVENT_CHOICES:
+			var why := sim.event_choice_block(i)
+			labels.append("%s\n%s" % [names[i], why if why != "" else "Peluang %d%%" % int(sim.event_choice_chance(e, province_id, i) * 100.0)])
+			if why != "":
+				blocked.append(i)
+		modal.show_card(title, e.image, body, e.fact, labels,
+			func(i: int):
+				var r: Dictionary = sim.resolve_event(e, province_id, i)
+				var out: String = ("BERHASIL. " if r["success"] else "GAGAL. ") + r["text"]
+				if not r["success"]:
+					var helps: Array[String] = sim.event_helpers(e)
+					if not helps.is_empty():
+						out += "\nUpgrade yang membantu lain kali: %s." % ", ".join(helps)
+				modal.show_card("Hasil: " + e.title, null, out, "", ["Lanjut"]),
+			blocked)
 		return
 	modal.show_card(title, e.image, e.body.format(ctx), e.fact, [e.option_a.label, e.option_b.label],
 		func(i: int):
@@ -663,6 +825,161 @@ func toggle_all_panels() -> void:
 		province_panel.hide()
 
 
+# ---------------------------------------------------------------- bar kemajuan per mekanik
+# Panel atas berisi satu baris per mekanik, semuanya dengan susunan sama:
+#   nama | bar | angka | akibatnya (singkat)
+#   Energi bersih  (tujuan utama, 100% = menang)
+#   Mandiri        (muncul setelah desa pertama menyala)
+#   Resistensi, Kesejahteraan (muncul setelah tim KKN pulang)
+
+const ROW_NAME_W := 116.0
+const ROW_VALUE_W := 44.0
+const TOP_HALF_W := 230.0
+const BAR_EMPTY := Color(0.15, 0.15, 0.22)
+const WELFARE_COLOR := Color(0.93, 0.52, 0.64)
+var _clean_row: HBoxContainer
+var _clean_bar: SegmentBar
+var _clean_value: Label
+var _indep_row: HBoxContainer
+var _indep_bar: SegmentBar
+var _indep_value: Label
+
+
+func _row_label(text: String, color: Color, width: float, align := HORIZONTAL_ALIGNMENT_LEFT) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.custom_minimum_size.x = width
+	l.horizontal_alignment = align
+	l.add_theme_font_size_override("font_size", 16)
+	l.add_theme_color_override("font_color", color)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return l
+
+
+func _make_bar_row(title: String, color: Color, hint: String) -> Array:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	row.mouse_filter = Control.MOUSE_FILTER_PASS
+	row.mouse_default_cursor_shape = Control.CURSOR_HELP
+	var sw := ColorRect.new()
+	sw.color = color
+	sw.custom_minimum_size = Vector2(12, 12)
+	sw.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	sw.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var icon_box := CenterContainer.new()
+	icon_box.custom_minimum_size = Vector2(16, 16)
+	icon_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon_box.add_child(sw)
+	row.add_child(icon_box)
+	row.add_child(_row_label(title, Palette.CREAM, ROW_NAME_W))
+	var bar := SegmentBar.new()
+	bar.rest_color = BAR_EMPTY
+	bar.custom_minimum_size = Vector2(0, 12)
+	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(bar)
+	var value := _row_label("0%", color, ROW_VALUE_W, HORIZONTAL_ALIGNMENT_RIGHT)
+	row.add_child(value)
+	row.tooltip_text = hint
+	return [row, bar, value]
+
+
+func _gap() -> Control:
+	var c := Control.new()
+	c.custom_minimum_size.x = 6
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return c
+
+
+## Menyamakan baris Resistensi dan Kesejahteraan (dari scene) dengan susunan baris baru.
+func _restyle_scene_row(row: HBoxContainer, name_label: Label, bar: Control, value: Label, hint: String) -> void:
+	row.add_theme_constant_override("separation", 6)
+	name_label.custom_minimum_size.x = ROW_NAME_W
+	name_label.add_theme_color_override("font_color", Palette.CREAM)
+	bar.custom_minimum_size.y = 12
+	if value:
+		value.custom_minimum_size.x = ROW_VALUE_W
+	else:
+		value = _row_label("", Palette.CREAM, ROW_VALUE_W, HORIZONTAL_ALIGNMENT_RIGHT)
+		value.name = "Value"
+		row.add_child(value)
+	row.tooltip_text = hint
+
+
+func _build_progress_rows() -> void:
+	var vbox: VBoxContainer = $TopPanel/VBox
+	var at := access_bar.get_index()
+	# Panel ramping (playtest: terlalu lebar), selebar bar kecepatan di bawah.
+	var top: Control = $TopPanel
+	top.offset_left = -TOP_HALF_W
+	top.offset_right = TOP_HALF_W
+	var a := _make_bar_row("Energi bersih", Palette.LIT, "Menang saat semua desa (100%) memakai energi bersih.")
+	_clean_row = a[0]
+	_clean_bar = a[1]
+	_clean_value = a[2]
+	vbox.add_child(_clean_row)
+	vbox.move_child(_clean_row, at + 1)
+	var b := _make_bar_row("Desa Mandiri", Palette.INDEPENDENT, "")
+	_indep_row = b[0]
+	_indep_bar = b[1]
+	_indep_value = b[2]
+	vbox.add_child(_indep_row)
+	vbox.move_child(_indep_row, at + 2)
+	_indep_row.visible = false
+	var res: HBoxContainer = $TopPanel/VBox/ResRow
+	_restyle_scene_row(res, res.get_node("ResText"), resistance_bar, %ResistanceLabel, "Kalah jika Resistensi mencapai 100%.")
+	var wr := _welfare_row()
+	var wbar: ProgressBar = wr.get_node("WelfareBar")
+	wbar.show_percentage = false
+	wbar.add_theme_stylebox_override("fill", UiKit.box(WELFARE_COLOR, WELFARE_COLOR, 0, 0, 0))
+	wbar.add_theme_stylebox_override("background", UiKit.box(BAR_EMPTY, Palette.CREAM * Color(1, 1, 1, 0.4), 1, 0, 0))
+	_restyle_scene_row(wr, wr.get_node("Label"), wr.get_node("WelfareBar"), null, "Kalah jika Kesejahteraan turun ke 0%.")
+	wr.get_node("Value").add_theme_color_override("font_color", WELFARE_COLOR)
+	# Judul panel: "Nusantara" + jumlah desa bersih di kanan.
+	_simple_label.add_theme_color_override("font_color", Palette.MUTED)
+
+
+## Warna angka: biasa, kuning saat >= 60% menuju kalah, merah saat >= 80%.
+static func _danger_color(toward_loss: float, normal: Color) -> Color:
+	if toward_loss >= 80.0:
+		return Palette.RED.lightened(0.25)
+	if toward_loss >= 60.0:
+		return Palette.LIT
+	return normal
+
+
+static func _pct_text(part: float, total: float) -> String:
+	if total <= 0.0 or part <= 0.0:
+		return "0%"
+	var p := 100.0 * part / total
+	if p < 1.0:
+		return "<1%"
+	return "%d%%" % floori(p)
+
+
+func _refresh_progress_rows() -> void:
+	if _clean_row == null:
+		return
+	var sim := Game.sim
+	var indep := sim.desa_independent()
+	var lit := sim.desa_lit()
+	var total := indep + lit + sim.desa_fossil() + sim.desa_dark()
+	var clean := indep + lit
+	_clean_bar.set_values(0, clean, 0, total - clean, -1.0)
+	_clean_value.text = _pct_text(clean, total)
+	_indep_bar.set_values(indep, 0, 0, total - indep, -1.0)
+	_indep_value.text = _pct_text(indep, total)
+	var wv: Label = _welfare_row().get_node("Value")
+	wv.text = "%d%%" % roundi(sim.welfare)
+	wv.add_theme_color_override("font_color", _danger_color(100.0 - sim.welfare, WELFARE_COLOR))
+	%ResistanceLabel.add_theme_color_override("font_color", _danger_color(sim.total_resistance(), Palette.CREAM))
+	_clean_row.tooltip_text = "Desa yang memakai energi bersih: %s dari %s.\nMandiri %s, Rapuh %s, Fosil %s, Gelap %s.\nMenang: semua desa bersih sebelum %d." % [
+		Simulation.ribu(clean), Simulation.ribu(total), Simulation.ribu(indep), Simulation.ribu(lit),
+		Simulation.ribu(sim.desa_fossil()), Simulation.ribu(sim.desa_dark()), Game.db.config.deadline_year]
+	_indep_row.tooltip_text = "Desa Mandiri dirawat warganya sendiri, jadi tidak padam lagi.\nDesa Rapuh jadi Mandiri saat Komunitas wilayahnya mencapai %d." % roundi(Game.db.config.independence_threshold)
+
+
 # ---------------------------------------------------------------- tampilan bertahap
 # Supaya awal permainan tidak penuh angka: panel dan angka muncul saat mulai relevan.
 #   Awal      : tanggal, Poin, Ekonomi, misi KKN, dan satu kalimat ringkas di panel atas.
@@ -694,16 +1011,16 @@ func _update_reveal() -> void:
 		Audio.sfx(&"point")
 		if Game.sim.counters.has(LESSONS_OFF):
 			toast("Desa pertama menyala! Warga sekitar mulai ikut membangun sendiri.")
-		_queue_lesson.call_deferred(&"lit", func(_up: bool): return feed.get_global_rect() if feed.visible else Rect2())
+		_queue_lesson.call_deferred(&"lit", func(up: bool): return Rect2() if up or not _indep_row.visible else _indep_row.get_global_rect())
 	if _reveal_ready and post and not _reveal_post_kkn:
 		if Game.sim.counters.has(LESSONS_OFF):
 			toast("Panel baru di atas: Resistensi (100% = kalah) dan Kesejahteraan (habis = kalah).", Palette.INDEPENDENT)
-		_queue_lesson.call_deferred(&"post_kkn", func(up: bool): return Rect2() if up else $TopPanel.get_global_rect())
+		_queue_lesson.call_deferred(&"post_kkn", func(up: bool): return Rect2() if up else $TopPanel/VBox/ResRow.get_global_rect().merge(_welfare_row().get_global_rect()))
 	_reveal_ready = true
 	_reveal_lit = lit
 	_reveal_post_kkn = post
 	var total := sim.desa_independent() + sim.desa_lit() + sim.desa_fossil() + sim.desa_dark()
-	_simple_label.text = "0 dari %s desa memakai energi bersih" % Simulation.ribu(total)
+	_simple_label.text = "%s / %s desa" % [Simulation.ribu(sim.desa_independent() + sim.desa_lit()), Simulation.ribu(total)]
 	_update_upgrade_pulse()
 	if changed:
 		_apply_reveal()
@@ -716,9 +1033,12 @@ func _apply_reveal() -> void:
 	var lit := _reveal_lit
 	var post := _reveal_post_kkn
 	# Bar desa & angkanya tampil sejak awal (pemain langsung melihat seberapa banyak yang fosil/gelap).
+	# Panel atas: satu bar per mekanik (playtest: bar campuran empat warna sulit dipahami).
 	for n: Control in [%IndepLabel, %LitLabel, %FossilLabel, %DarkLabel, access_bar]:
-		n.visible = true
-	_simple_label.visible = false
+		n.visible = false
+	_simple_label.visible = true
+	_clean_row.visible = true
+	_indep_row.visible = lit
 	# Komunitas tampil per wilayah di peta (bar kecil di bawah label), bukan di panel kiri.
 	$StatsPanel/VBox/CommunityRow.visible = false
 	_welfare_row().visible = post
@@ -843,41 +1163,28 @@ func _hint_steps() -> Array:
 		return _steps_cache
 	var sim := Game.sim
 	var cfg := Game.db.config
-	var n := 13
+	var n := 8
+	# Tutorial ringkas: hanya hal yang dibutuhkan di menit pertama (Poin, Ekonomi, misi, wilayah,
+	# upgrade). Komunitas/Mandiri dan Resistensi diperkenalkan nanti, saat mulai relevan (LESSONS).
 	_steps_cache = [
-		_step("1/%d  TUJUAN. Bar ini adalah seluruh 84.276 desa Indonesia. Coklat = Fosil (listrik PLTU/genset), nila = Gelap (masih ada warga tanpa listrik), kuning = Rapuh (sudah energi bersih, tapi belum dirawat warga, bisa padam), hijau = Mandiri. Buat semua desa bersih sebelum 2085." % n,
-			_rect_of("TopPanel")),
-		_step("2/%d  POIN DUKUNGAN, uang utama untuk membeli upgrade. Selama KKN: dari tim KKN tiap minggu dan hadiah Misi KKN. Setelah KKN: dari desa Rapuh dan Mandiri, ditambah Komunitas wilayah. Bonus: gelembung di peta." % n,
+		_step("1/%d  TUJUAN: semua desa Indonesia memakai energi bersih sebelum %d. Penuhi bar ini." % [n, cfg.deadline_year],
+			func(_up: bool): return _clean_row.get_global_rect() if _clean_row and _clean_row.is_visible_in_tree() else Rect2()),
+		_step("2/%d  POIN DUKUNGAN dipakai untuk membeli upgrade. Selama KKN, Poin datang dari tim KKN tiap minggu." % n,
 			_rect_of("StatsPanel/VBox/PointsRow")),
-		_step("3/%d  EKONOMI, dipakai bersama Poin untuk sebagian upgrade. Bertambah sedikit tiap bulan, dan lebih banyak dari desa Mandiri. Selalu disisakan %d sebagai cadangan. Ekonomi habis terlalu lama = kalah." % [n, roundi(cfg.money_reserve)],
+		_step("3/%d  EKONOMI dipakai untuk upgrade yang mahal. Ekonomi habis terlalu lama = kalah." % n,
 			_rect_of("StatsPanel/VBox/MoneyRow")),
-		_step("4/%d  MISI KKN. Tim KKN hanya tinggal %d minggu. Selesaikan misi untuk Poin tambahan. Saat tim pulang, desa Rapuh di wilayah yang Komunitasnya di bawah %d bisa padam." % [n, cfg.kkn_ticks, roundi(cfg.kkn_test_threshold)],
+		_step("4/%d  MISI KKN: tim KKN pulang setelah %d minggu. Selesaikan misi untuk Poin tambahan." % [n, cfg.kkn_ticks],
 			_rect_of("MissionPanel")),
 		_step("5/%d  Klik wilayahmu yang disorot di peta." % n,
 			func(up: bool): return Rect2() if up else map.province_rect(sim.start_province),
 			func(): return province_panel.visible),
-		_step("6/%d  KOMUNITAS = kesiapan warga merawat listriknya sendiri (0-100). Naik saat tim KKN melatih warga dan dari desa yang sudah bersih. Di %d warga mulai membangun sendiri; di %d desa Rapuh jadi Mandiri. Klik wilayah mana pun untuk melihat barnya di peta." % [n, roundi(cfg.auto_build_min_community), roundi(cfg.independence_threshold)],
-			_rect_of("ProvincePanel/VBox/CommRow")),
-		_step("7/%d  KLOTER = kelompok ratusan desa nyata. Tiap kloter punya ciri (sungai deras, lahan terik, ...) yang menentukan energi yang cocok. Klik kloter lain untuk membandingkan." % n,
-			func(up: bool) -> Rect2:
-				var r: Rect2 = _rect_of("ProvincePanel").call(up)
-				return r.merge(map.province_rect(sim.start_province)) if r.size != Vector2.ZERO else r,
-			func(): return (province_panel.village_index >= 0 and province_panel.village_index != _hint_v0) or _hint_timer > 15.0),
-		_step("8/%d  SEBARAN OTOMATIS. Kamu tidak membangun sendiri. Setelah pembangkit pertama menyala, warga kloter tetangga (paling jauh 2 kloter) yang energinya cocok ikut membangun. Awalnya lambat, makin banyak desa bersih makin cepat." % n,
-			func(up: bool): return Rect2() if up else map.province_rect(sim.start_province)),
-		_step("9/%d  POHON UPGRADE adalah keputusan utamamu. Buka (U) dan beli satu upgrade. HARGA NAIK: tiap upgrade yang kamu beli membuat semua upgrade berikutnya %d%% lebih mahal (hanya Poin; Ekonomi tetap). Jadi pilih yang paling berguna dulu, jangan borong." % [n, roundi(100.0 * Game.db.config.upgrade_cost_growth)],
+		_step("6/%d  KLOTER = kelompok desa nyata. Tiap kloter cocok untuk energi tertentu. Energi yang tidak cocok sering gagal." % n,
+			_rect_of("ProvincePanel")),
+		_step("7/%d  Buka POHON UPGRADE (U) dan beli satu upgrade." % n,
 			func(up: bool): return Rect2() if up else %UpgradeBtn.get_global_rect(),
 			func(): return int(sim.counters.get(&"upgrades_bought", 0)) >= 1),
-		_step("10/%d  Tab Sumber Energi: perkuat energi yang kamu pakai, atau buka energi baru." % n,
-			_energy_tab_target,
-			func(): return _owns_energy_branch() or int(sim.counters.get(&"upgrades_bought", 0)) >= 3),
-		_step("11/%d  KESIAPAN. Bencana, hoaks, dan masalah lain diselesaikan otomatis. Berhasil atau tidaknya tergantung Kesiapan, yang naik lewat upgrade. Hanya tawaran kerja sama yang meminta keputusanmu." % n,
-			func(up: bool): return Rect2() if up else %UpgradeBtn.get_global_rect()),
-		_step("12/%d  WAKTU. Jeda, 1x, 2x, 3x mengatur kecepatan. Esc membuka menu: simpan, pengaturan, dan Panduan (berisi semua penjelasan ini)." % n,
+		_step("8/%d  WAKTU: Jeda dan 1x-3x mengatur kecepatan. Esc = menu dan Panduan." % n,
 			_speed_target),
-		_step("13/%d  Klik gelembung yang muncul di peta untuk Poin tambahan." % n,
-			func(_up: bool): return Rect2(),
-			func(): return _hint_timer > 14.0),
 	]
 	return _steps_cache
 
@@ -902,8 +1209,8 @@ func _speed_target(up_open: bool) -> Rect2:
 
 ## Pelajaran susulan (sekali per permainan).
 const LESSONS := {
-	&"lit": "DESA PERTAMA MENYALA! Warga sekitar mulai ikut membangun sendiri. Panel Peristiwa di kiri bawah mencatat kejadian penting; klik < > untuk melihat yang lama.",
-	&"post_kkn": "TIM KKN PULANG. Sekarang Poin datang dari desa bersih. Dua ancaman baru di panel atas:\nRESISTENSI: biru = Ragu Warga (naik jika banyak desa Rapuh di wilayah yang Komunitasnya lemah, turun saat desa jadi Mandiri), merah = Kepentingan Lama (naik tiap tahun dan saat energi bersih meluas). Mencapai 100% = kalah.\nKESEJAHTERAAN naik saat makin banyak desa berlistrik dan bersih. Habis = kalah.",
+	&"lit": "DESA PERTAMA MENYALA! Desa tetangga yang energinya cocok akan ikut membangun sendiri.\nBar baru: DESA MANDIRI. Desa Rapuh bisa padam lagi. Desa jadi Mandiri saat Komunitas wilayahnya penuh (upgrade Edukasi & Warga).",
+	&"post_kkn": "TIM KKN PULANG. Poin sekarang datang dari desa bersih.\nBar baru: RESISTENSI (100% = kalah) dan KESEJAHTERAAN (0% = kalah).",
 }
 
 
@@ -1182,7 +1489,7 @@ func _on_game_ended(result: StringName) -> void:
 		_hint_panel.hide()
 	if _spotlight:
 		_spotlight.hide()
-	for n in ["StatsPanel", "MissionPanel", "ProvincePanel", "FeedPanel", "BottomBar", "Ticker", "Bubbles"]:
+	for n in ["StatsPanel", "MissionPanel", "ProvincePanel", "FeedPanel", "BottomBar", "LegendPanel", "Ticker", "Bubbles"]:
 		get_node(n).hide()
 	if _province_tab:
 		_province_tab.hide()
@@ -1321,6 +1628,10 @@ func _spawn_bubble() -> void:
 	var base := (map.village_center(id, v.index) if v else map.node_center(id)) + Vector2(-15, -34)
 	b.position = base
 	bubble_layer.add_child(b)
+	# Gelembung pertama dijelaskan lewat notifikasi singkat (dulu langkah tutorial terpisah).
+	if not sim.counters.has(&"bubble_hint"):
+		sim.counters[&"bubble_hint"] = 1
+		toast("Gelembung muncul di peta. Klik untuk Poin tambahan!")
 	# Muncul dengan memantul, lalu melayang naik-turun.
 	b.scale = Vector2.ZERO
 	var pop := b.create_tween()

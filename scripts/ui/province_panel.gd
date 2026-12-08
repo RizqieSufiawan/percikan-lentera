@@ -40,8 +40,18 @@ var _status_icons: Array[Texture2D] = []
 @onready var hint_label: Label = %PHint
 
 
+var _headline: Label  # angka terpenting wilayah: persen energi bersih dan mandiri
+
+
 func _ready() -> void:
 	%PClose.pressed.connect(func(): hide())
+	# Hierarki: nama wilayah > persen bersih/mandiri (terang) > rincian jumlah desa (redup).
+	_headline = Label.new()
+	_headline.add_theme_font_size_override("font_size", 16)
+	_headline.add_theme_color_override("font_color", Palette.LIT)
+	villages_label.get_parent().add_child(_headline)
+	villages_label.get_parent().move_child(_headline, villages_label.get_index())
+	villages_label.add_theme_color_override("font_color", Palette.MUTED)
 	for c in [Palette.DARK, Palette.FOSSIL, Palette.LIT, Palette.INDEPENDENT]:
 		var img := Image.create(12, 12, false, Image.FORMAT_RGBA8)
 		img.fill(c)
@@ -115,6 +125,9 @@ func refresh() -> void:
 	if d.note != "":
 		parts.append(d.note)
 	island_label.text = " ".join(parts) if not parts.is_empty() else d.island.display_name
+	var total: int = maxi(1, s.total_desa())
+	_headline.text = "Energi bersih %d%%  ·  Mandiri %d%%" % [floori(100.0 * (s.independent_desa + s.lit_desa) / total),
+		floori(100.0 * s.independent_desa / total)]
 	villages_label.text = "%s desa: %s mandiri, %s rapuh, %s fosil, %s gelap" % [Simulation.ribu(s.total_desa()),
 		Simulation.ribu(s.independent_desa), Simulation.ribu(s.lit_desa), Simulation.ribu(s.fossil_desa), Simulation.ribu(s.dark_desa)]
 	if s.building() > 0:

@@ -74,6 +74,11 @@ const MODIFIER_KEYS := [
 @export var money_per_independent: float = 0.03
 ## Ekonomi tidak bisa dibelanjakan di bawah angka ini.
 @export var money_reserve: float = 5.0
+## Tiga pilihan saat bencana/masalah: gratis (Kesiapan saja), tim siaga (Poin), dana darurat (Ekonomi).
+@export var event_points_cost: float = 6.0
+@export var event_points_bonus: float = 0.3
+@export var event_money_cost: float = 4.0
+@export var event_money_bonus: float = 0.5
 @export var bubble_points: float = 1.5
 ## Kalah jika Ekonomi berada di nol selama sekian tik berturut-turut.
 @export var economy_grace_ticks: int = 26

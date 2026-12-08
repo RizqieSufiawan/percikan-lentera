@@ -987,9 +987,43 @@ func event_helpers(e: EventData, limit: int = 2) -> Array[String]:
 	return out
 
 
-## Event otomatis: Kesiapan menentukan hasilnya. Mengembalikan {ready, success, text}.
-func resolve_event(e: EventData, province_id: StringName) -> Dictionary:
-	var ready := event_readiness(e, province_id)
+## Pilihan saat bencana/masalah: 0 = serahkan ke warga (gratis), 1 = kirim tim siaga (Poin),
+## 2 = dana darurat (Ekonomi). Pilihan berbayar menaikkan peluang berhasil.
+const EVENT_CHOICES := 3
+
+
+func event_choice_cost(choice: int) -> Vector2:
+	match choice:
+		1:
+			return Vector2(cfg.event_points_cost, 0.0)
+		2:
+			return Vector2(0.0, cfg.event_money_cost)
+	return Vector2.ZERO
+
+
+func event_choice_chance(e: EventData, province_id: StringName, choice: int) -> float:
+	var bonus: float = [0.0, cfg.event_points_bonus, cfg.event_money_bonus][clampi(choice, 0, 2)]
+	return clampf(event_readiness(e, province_id) + bonus, 0.05, 0.97)
+
+
+## Kosong = bisa dipilih; selain itu alasan tidak bisa.
+func event_choice_block(choice: int) -> String:
+	var c := event_choice_cost(choice)
+	if points < c.x:
+		return "Poin kurang"
+	if c.y > 0.0 and money - c.y < cfg.money_reserve:
+		return "Ekonomi kurang"
+	return ""
+
+
+## Event otomatis: Kesiapan (ditambah pilihan pemain) menentukan hasilnya. Mengembalikan {ready, success, text}.
+func resolve_event(e: EventData, province_id: StringName, choice: int = 0) -> Dictionary:
+	if event_choice_block(choice) != "":
+		choice = 0
+	var c := event_choice_cost(choice)
+	points -= c.x
+	money -= c.y
+	var ready := event_choice_chance(e, province_id, choice)
 	var success := rng.randf() < ready
 	var text := answer_event(e, province_id, 0 if success else 1, true)
 	return {"ready": ready, "success": success, "text": text}

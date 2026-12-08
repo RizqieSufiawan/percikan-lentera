@@ -53,6 +53,9 @@ func _run() -> void:
 	for i in Game.db.milestones.size():
 		keys.append([KEY_PAGEDOWN, false, false])
 	keys.append([KEY_INSERT, false, false])
+	# Waktu permainan dijeda selama tombol dites: setelah Shift+Delete (peta 100%) desa terakhir
+	# bisa menyala sendiri dan permainan menang sebelum tombol lain sempat dites.
+	Game.hold(&"debug_test")
 	for k in keys:
 		if not is_instance_valid(dbg) or Game.sim.game_over:
 			print("DEBUG_TEST FAIL: permainan berakhir sebelum semua tombol dites (%s, on=%d)" % [Game.sim.result, Game.sim.total_on()])
@@ -65,6 +68,7 @@ func _run() -> void:
 			modal._on_button(guard % 2)
 			guard += 1
 			await _wait(0.02)
+	Game.release(&"debug_test")
 	dbg.handle_key(KEY_F12)
 	await _wait(1.6)
 	# Penutup peta (beberapa detik) dilewati.

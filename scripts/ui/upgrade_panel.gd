@@ -32,11 +32,11 @@ var _canvases: Array[Control] = []
 
 ## Satu kalimat tujuan per tab (urutan = UpgradeData.CATEGORY_NAMES).
 const TAB_HINTS := [
-	"Buka energi baru agar desa lain mau ikut, lalu perkuat energi yang kamu pakai.",
-	"Naikkan Komunitas: 20 = warga membangun sendiri, 45 = desa jadi Mandiri. Juga menahan Ragu Warga.",
-	"Tambah Ekonomi untuk upgrade mahal, dan tahan Kepentingan Lama.",
-	"Siapkan desa menghadapi bencana (Kesiapan) dan buat Komunitas lebih awet.",
-	"Sebarkan gerakan ke pulau lain dan dapatkan dukungan pemerintah.",
+	"Dampak: Energi bersih menyebar lebih cepat. Buka energi baru, perkuat energi yang kamu pakai.",
+	"Dampak: Komunitas naik = lebih banyak Desa Mandiri. Resistensi (Ragu Warga) turun.",
+	"Dampak: Ekonomi naik untuk upgrade mahal. Resistensi (Kepentingan Lama) turun.",
+	"Dampak: desa lebih siap menghadapi bencana, dan Komunitas lebih awet.",
+	"Dampak: gerakan menyebar ke pulau lain dan didukung pemerintah.",
 ]
 var _tab_hint: Label
 
@@ -51,6 +51,7 @@ func _ready() -> void:
 	vbox.add_child(_tab_hint)
 	vbox.move_child(_tab_hint, 1)
 	tabs.tab_changed.connect(func(i): _tab_hint.text = TAB_HINTS[i] if i < TAB_HINTS.size() else "")
+	_style_tabs()
 	buy_button.pressed.connect(_on_buy)
 	for i in UpgradeData.CATEGORY_NAMES.size():
 		var scroll := ScrollContainer.new()
@@ -59,6 +60,42 @@ func _ready() -> void:
 		_build_tree(scroll, i)
 	_select(Game.db.upgrades[0])
 	_tab_hint.text = TAB_HINTS[0]
+
+
+## Tab kategori dibuat mencolok: huruf besar, tab aktif berlatar emas, tab lain tetap berbingkai
+## supaya pemain sadar ada lima pohon (playtest: beberapa pemain tidak melihat tab lain).
+func _style_tabs() -> void:
+	tabs.add_theme_font_size_override("font_size", 18)
+	tabs.add_theme_constant_override("outline_size", 0)
+	tabs.add_theme_color_override("font_selected_color", Palette.NIGHT)
+	tabs.add_theme_color_override("font_hovered_color", Palette.CREAM)
+	tabs.add_theme_color_override("font_unselected_color", Palette.CREAM)
+	var sel := UiKit.box(Palette.LIT, Palette.CREAM, 3, 4, 0)
+	var unsel := UiKit.box(Color(0.17, 0.19, 0.38), Palette.LIT.darkened(0.25), 2, 4, 0)
+	var hov := UiKit.box(Color(0.26, 0.27, 0.5), Palette.LIT, 2, 4, 0)
+	for st in [sel, unsel, hov]:
+		st.content_margin_left = 9
+		st.content_margin_right = 9
+		st.content_margin_top = 6
+		st.content_margin_bottom = 6
+	tabs.add_theme_stylebox_override("tab_selected", sel)
+	tabs.add_theme_stylebox_override("tab_unselected", unsel)
+	tabs.add_theme_stylebox_override("tab_hovered", hov)
+	tabs.add_theme_constant_override("side_margin", 0)
+
+
+## Judul tab ikut menyebut berapa upgrade di pohon itu yang bisa dibeli sekarang.
+func _update_tab_titles() -> void:
+	var sim := Game.sim
+	var count: Array[int] = []
+	count.resize(UpgradeData.CATEGORY_NAMES.size())
+	count.fill(0)
+	for u: UpgradeData in _buttons:
+		if sim.upgrade_state(u) == "":
+			count[u.category] += 1
+	for i in count.size():
+		var t: String = UpgradeData.CATEGORY_NAMES[i]
+		tabs.set_tab_title(i, t + (" (%d)" % count[i] if count[i] > 0 else ""))
 
 
 func _make_button(u: UpgradeData) -> Button:
@@ -250,8 +287,7 @@ func refresh() -> void:
 	if not visible:
 		return
 	var sim := Game.sim
-	points_label.text = "Poin %d  |  Ekonomi %d  |  Upgrade dibeli %d (biaya +%d%%)" % [int(sim.points), int(sim.money),
-		int(sim.counters.get(&"upgrades_bought", 0)), roundi(100.0 * Game.db.config.upgrade_cost_growth * int(sim.counters.get(&"upgrades_bought", 0)))]
+	points_label.text = "Poin %d  |  Ekonomi %d" % [int(sim.points), int(sim.money)]
 	for u: UpgradeData in _buttons:
 		var b: Button = _buttons[u]
 		var l: Label = b.get_meta("label")
@@ -259,25 +295,24 @@ func refresh() -> void:
 		var owned := state == "owned"
 		var locked := state.begins_with("Butuh") or state.begins_with("Terbuka") or state.begins_with("Belum")
 		# Empat keadaan dibuat jelas berbeda:
-		#   dimiliki       : kotak hijau penuh + centang, teks hijau, harga diganti "DIMILIKI"
+		#   dimiliki       : kotak hijau penuh + centang, teks hijau, tanpa harga
 		#   bisa dibeli    : bingkai emas, teks terang
-		#   belum cukup    : bingkai biasa, teks abu terang
-		#   terkunci       : semua redup
+		#   belum cukup    : abu dan agak transparan
+		#   terkunci       : sangat redup
 		var col := Color.WHITE
 		if owned:
 			col = Palette.INDEPENDENT.lightened(0.35)
 		elif locked:
-			col = Color(0.45, 0.45, 0.52)
+			col = Color(0.42, 0.42, 0.5, 0.45)
 		elif state != "":
-			col = Color(0.78, 0.78, 0.84)  # terbuka tapi Poin/Ekonomi belum cukup
+			col = Color(0.62, 0.62, 0.7, 0.75)  # terbuka tapi Poin/Ekonomi belum cukup
 		b.modulate = Color.WHITE if owned else col
 		l.modulate = col
 		b.get_meta("effect").modulate = col
 		b.get_meta("badge").visible = owned
 		var pr: RichTextLabel = b.get_meta("price")
-		if owned:
-			pr.text = "[center][color=#7be495]DIMILIKI[/color][/center]"
-		else:
+		pr.visible = not owned
+		if not owned:
 			var ptxt := "[center][img=14x14]%s[/img] %d" % [ICON_POINTS.resource_path, sim.upgrade_cost(u)]
 			if u.cost_money > 0:
 				ptxt += "  [img=14x14]%s[/img] %d" % [ICON_MONEY.resource_path, u.cost_money]
@@ -288,6 +323,7 @@ func refresh() -> void:
 			b.add_theme_stylebox_override(st, style)
 	for c in _canvases:
 		c.queue_redraw()
+	_update_tab_titles()
 	_show_detail()
 
 
@@ -350,20 +386,17 @@ func _show_detail() -> void:
 	var cost := "Biaya: %d Poin" % pts
 	if u.cost_money > 0:
 		cost += " + %d Ekonomi" % u.cost_money
-	var bought := int(Game.sim.counters.get(&"upgrades_bought", 0))
-	if pts != u.cost_points and bought > 0:
-		# Poin naik %d%% dari harga dasar untuk tiap upgrade yang sudah dibeli; Ekonomi tetap.
-		cost += "\n(Harga dasar %d Poin + %d%% x %d upgrade yang sudah kamu beli. Ekonomi tidak ikut naik.)" % [
-			u.cost_points, roundi(100.0 * Game.db.config.upgrade_cost_growth), bought]
-	u_cost.text = cost
 	var state := Game.sim.upgrade_state(u)
+	u_cost.text = "" if state == "owned" else cost
 	if state == "owned":
 		u_state.text = "Sudah dimiliki."
 	elif state == "":
-		u_state.text = "Bisa dibeli. Setiap upgrade yang dibeli membuat upgrade lain %d%% lebih mahal." % roundi(100.0 * Game.db.config.upgrade_cost_growth)
+		u_state.text = "Bisa dibeli. Harga upgrade lain akan naik sedikit setelah ini."
+
 	else:
 		u_state.text = state + "."
 	buy_button.disabled = state != ""
+	buy_button.visible = state != "owned"
 
 
 func _on_buy() -> void:

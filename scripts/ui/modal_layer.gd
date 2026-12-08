@@ -51,8 +51,9 @@ func _ready() -> void:
 
 
 ## buttons: teks tombol. callback menerima index tombol yang dipilih.
-func show_card(title: String, image: Texture2D, body: String, fact: String, buttons: Array, callback: Callable = Callable()) -> void:
-	_queue.append({"title": title, "image": image, "body": body, "fact": fact, "buttons": buttons, "callback": callback})
+## disabled: index tombol yang tidak bisa diklik (mis. pilihan yang belum terjangkau).
+func show_card(title: String, image: Texture2D, body: String, fact: String, buttons: Array, callback: Callable = Callable(), disabled: Array = []) -> void:
+	_queue.append({"title": title, "image": image, "body": body, "fact": fact, "buttons": buttons, "callback": callback, "disabled": disabled})
 	Game.hold(&"modal")
 	if _current.is_empty() and not _in_callback:
 		_show_next()
@@ -105,11 +106,16 @@ func _show_next() -> void:
 	_scroll.visible = not menu
 	# Menu dengan banyak tombol: lebar seragam supaya susunan tidak berubah saat teks tombol
 	# berganti (mis. "Musik: Nyala" -> "Musik: Mati"). Menu ramping: satu tombol per baris.
-	var w := MENU_BTN_W if menu else (200.0 if labels.size() >= 4 else 160.0)
+	var w := MENU_BTN_W if menu else (200.0 if labels.size() >= 4 else (186.0 if labels.size() == 3 else 160.0))
+	var two_lines := false
+	for t in labels:
+		two_lines = two_lines or String(t).contains("\n")
+	var dis: Array = _current.get("disabled", [])
 	for i in labels.size():
 		var b := Button.new()
 		b.text = labels[i]
-		b.custom_minimum_size = Vector2(w, 40)
+		b.disabled = dis.has(i)
+		b.custom_minimum_size = Vector2(w, 54 if two_lines else 40)
 		b.pressed.connect(_on_button.bind(i))
 		buttons_box.add_child(b)
 	show()

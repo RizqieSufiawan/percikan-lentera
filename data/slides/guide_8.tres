@@ -6,5 +6,5 @@
 [resource]
 script = ExtResource("2_script")
 title = "Event, Kesiapan, Tawaran"
-text = "Bencana, hoaks, dan masalah lain diselesaikan otomatis. Berhasil atau tidaknya tergantung KESIAPAN, yang naik lewat upgrade. Bencana menyasar desa sesuai ciri alamnya.\nYang meminta keputusanmu hanya tawaran kerja sama (mis. investor PLTA) dan tawaran pemerintah: Terima atau Tolak, tidak ada pilihan yang selalu benar."
+text = "Saat bencana, hoaks, atau masalah lain datang, kamu memilih satu dari tiga cara: serahkan ke warga (gratis), kirim tim siaga (Poin), atau dana darurat (Ekonomi). Peluang berhasil dimulai dari KESIAPAN warga, yang naik lewat upgrade. Bencana menyasar desa sesuai ciri alamnya.\nTawaran kerja sama (mis. investor PLTA) dan tawaran pemerintah: Terima atau Tolak, tidak ada pilihan yang selalu benar."
 image = ExtResource("1_img")
