@@ -1,6 +1,7 @@
 # Godot 4
 .godot/
 /android/
+/addons/
 *.translation
 
 # Hasil ekspor (unggah ke itch.io / Drive, bukan ke repo)
