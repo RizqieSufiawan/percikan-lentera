@@ -1,8 +1,32 @@
-[gd_scene format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/setup_screen.gd" id="1_script"]
 [ext_resource type="Script" path="res://scripts/ui/map_view.gd" id="2_map"]
 [ext_resource type="Script" path="res://scripts/ui/editor_preview.gd" id="ep_preview"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_legend"]
+content_margin_left = 8.0
+content_margin_top = 5.0
+content_margin_right = 8.0
+content_margin_bottom = 5.0
+bg_color = Color(0.055, 0.075, 0.18, 0.84)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.31, 0.34, 0.59, 0.85)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_bar"]
+content_margin_left = 2.0
+content_margin_top = 2.0
+content_margin_right = 2.0
+content_margin_bottom = 2.0
+bg_color = Color(0.06, 0.07, 0.14, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.31, 0.34, 0.59, 0.9)
 
 [node name="Setup" type="Control"]
 layout_mode = 3
@@ -30,7 +54,7 @@ anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 offset_top = 62.0
-offset_bottom = -206.0
+offset_bottom = -236.0
 grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("2_map")
@@ -44,16 +68,32 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 
-[node name="Header" type="VBoxContainer" parent="."]
+[node name="BackBtn" type="Button" parent="."]
+unique_name_in_owner = true
 layout_mode = 0
-offset_left = 24.0
-offset_top = 10.0
-offset_right = 760.0
-offset_bottom = 66.0
+offset_left = 20.0
+offset_top = 14.0
+offset_right = 120.0
+offset_bottom = 44.0
+mouse_default_cursor_shape = 2
+theme_override_colors/font_color = Color(0.72, 0.75, 0.84, 1)
+theme_override_colors/font_hover_color = Color(1, 0.94, 0.78, 1)
+theme_override_font_sizes/font_size = 16
+text = "< Kembali"
+flat = true
+
+[node name="Header" type="VBoxContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 132.0
+offset_top = 14.0
+offset_right = 520.0
+offset_bottom = 52.0
 mouse_filter = 2
 theme_override_constants/separation = 0
 
 [node name="Title" type="Label" parent="Header"]
+unique_name_in_owner = true
 theme_type_variation = &"PixelTitle"
 theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.85)
 theme_override_constants/shadow_offset_x = 1
@@ -62,64 +102,146 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 27
 text = "Persiapan KKN Tematik"
 
-[node name="Sub" type="Label" parent="Header"]
-theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.85)
-theme_override_constants/shadow_offset_x = 1
-theme_override_constants/shadow_offset_y = 2
-layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.77, 0.25, 1)
-text = "1. Klik wilayah awal di peta"
-
-[node name="Legend" type="Label" parent="."]
-theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.85)
-theme_override_constants/shadow_offset_x = 1
-theme_override_constants/shadow_offset_y = 2
+[node name="Legend" type="PanelContainer" parent="."]
+unique_name_in_owner = true
 layout_mode = 1
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -520.0
-offset_top = 16.0
-offset_right = -24.0
-offset_bottom = 60.0
+offset_left = -300.0
+offset_top = 72.0
+offset_right = -14.0
+offset_bottom = 124.0
 grow_horizontal = 0
-theme_override_colors/font_color = Color(0.62, 0.62, 0.7, 1)
-theme_override_font_sizes/font_size = 16
-text = "Coklat = listrik fosil, biru keunguan = masih ada warga tanpa listrik.
-Titik cahaya = desa berlistrik. Data: BPS, Podes 2024."
-horizontal_alignment = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_legend")
+
+[node name="Rows" type="VBoxContainer" parent="Legend"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 3
+
+[node name="Colors" type="HBoxContainer" parent="Legend/Rows"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 12
+
+[node name="FossilItem" type="HBoxContainer" parent="Legend/Rows/Colors"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 5
+
+[node name="Swatch" type="ColorRect" parent="Legend/Rows/Colors/FossilItem"]
+custom_minimum_size = Vector2(12, 12)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+color = Color(0.92, 0.48, 0.14, 1)
+
+[node name="Label" type="Label" parent="Legend/Rows/Colors/FossilItem"]
+layout_mode = 2
+text = "Listrik fosil"
+
+[node name="DarkItem" type="HBoxContainer" parent="Legend/Rows/Colors"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 5
+
+[node name="Swatch" type="ColorRect" parent="Legend/Rows/Colors/DarkItem"]
+custom_minimum_size = Vector2(12, 12)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+color = Color(0.56, 0.34, 0.88, 1)
+
+[node name="Label" type="Label" parent="Legend/Rows/Colors/DarkItem"]
+layout_mode = 2
+text = "Tanpa listrik"
+
+[node name="LightItem" type="HBoxContainer" parent="Legend/Rows"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 5
+
+[node name="Swatch" type="ColorRect" parent="Legend/Rows/LightItem"]
+custom_minimum_size = Vector2(12, 12)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+color = Color(0.92, 0.48, 0.14, 1)
+
+[node name="Dot" type="ColorRect" parent="Legend/Rows/LightItem/Swatch"]
+layout_mode = 0
+offset_left = 4.0
+offset_top = 4.0
+offset_right = 8.0
+offset_bottom = 8.0
+mouse_filter = 2
+color = Color(1, 0.88, 0.55, 1)
+
+[node name="Label" type="Label" parent="Legend/Rows/LightItem"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.75, 0.77, 0.86, 1)
+text = "Titik cahaya = desa berlistrik · BPS 2024"
 
 [node name="BottomPanel" type="PanelContainer" parent="."]
+unique_name_in_owner = true
 layout_mode = 1
 anchors_preset = 12
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
 offset_left = 8.0
-offset_top = -200.0
+offset_top = -232.0
 offset_right = -8.0
 offset_bottom = -8.0
 grow_horizontal = 2
 grow_vertical = 0
 
+[node name="PickRegionHint" type="Label" parent="BottomPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_colors/font_color = Color(1, 0.85, 0.45, 1)
+text = "1. Klik wilayah awal di peta untuk melihat kondisi desa dan memulai persiapan."
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 3
+
 [node name="Columns" type="HBoxContainer" parent="BottomPanel"]
+unique_name_in_owner = true
+visible = false
 layout_mode = 2
 theme_override_constants/separation = 14
 
 [node name="InfoCol" type="VBoxContainer" parent="BottomPanel/Columns"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/separation = 2
+theme_override_constants/separation = 3
 
-[node name="RegionName" type="Label" parent="BottomPanel/Columns/InfoCol"]
+[node name="RegionHeader" type="HBoxContainer" parent="BottomPanel/Columns/InfoCol"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="RegionName" type="Label" parent="BottomPanel/Columns/InfoCol/RegionHeader"]
 theme_type_variation = &"PixelTitle"
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 18
 text = "Pilih wilayah"
 text_overrun_behavior = 3
 
+[node name="RegionTotal" type="Label" parent="BottomPanel/Columns/InfoCol/RegionHeader"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.76, 0.79, 0.88, 1)
+horizontal_alignment = 2
+
 [node name="VillageRow" type="HBoxContainer" parent="BottomPanel/Columns/InfoCol"]
+unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 8
 
@@ -134,24 +256,89 @@ size_flags_horizontal = 3
 clip_text = true
 fit_to_longest_item = false
 
-[node name="InfoScroll" type="ScrollContainer" parent="BottomPanel/Columns/InfoCol"]
+[node name="RegionStats" type="VBoxContainer" parent="BottomPanel/Columns/InfoCol"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
-horizontal_scroll_mode = 0
+theme_override_constants/separation = 4
 
-[node name="ProvinceInfo" type="Label" parent="BottomPanel/Columns/InfoCol/InfoScroll"]
+[node name="VillageBarBox" type="VBoxContainer" parent="BottomPanel/Columns/InfoCol/RegionStats"]
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="BarFrame" type="PanelContainer" parent="BottomPanel/Columns/InfoCol/RegionStats/VillageBarBox"]
+custom_minimum_size = Vector2(0, 14)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_bar")
+
+[node name="BarSplit" type="HBoxContainer" parent="BottomPanel/Columns/InfoCol/RegionStats/VillageBarBox/BarFrame"]
+layout_mode = 2
+theme_override_constants/separation = 0
+
+[node name="FossilBar" type="ColorRect" parent="BottomPanel/Columns/InfoCol/RegionStats/VillageBarBox/BarFrame/BarSplit"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(280, 0)
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 16
+color = Color(0.92, 0.48, 0.14, 1)
+
+[node name="DarkBar" type="ColorRect" parent="BottomPanel/Columns/InfoCol/RegionStats/VillageBarBox/BarFrame/BarSplit"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+color = Color(0.56, 0.34, 0.88, 1)
+
+[node name="BarCounts" type="HBoxContainer" parent="BottomPanel/Columns/InfoCol/RegionStats/VillageBarBox"]
+layout_mode = 2
+theme_override_constants/separation = 5
+
+[node name="FossilSwatch" type="ColorRect" parent="BottomPanel/Columns/InfoCol/RegionStats/VillageBarBox/BarCounts"]
+custom_minimum_size = Vector2(10, 10)
+layout_mode = 2
+size_flags_vertical = 4
+color = Color(0.92, 0.48, 0.14, 1)
+
+[node name="FossilCount" type="Label" parent="BottomPanel/Columns/InfoCol/RegionStats/VillageBarBox/BarCounts"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.68, 0.38, 1)
+
+[node name="Spacer" type="Control" parent="BottomPanel/Columns/InfoCol/RegionStats/VillageBarBox/BarCounts"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="DarkCount" type="Label" parent="BottomPanel/Columns/InfoCol/RegionStats/VillageBarBox/BarCounts"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.76, 0.58, 1, 1)
+
+[node name="DarkSwatch" type="ColorRect" parent="BottomPanel/Columns/InfoCol/RegionStats/VillageBarBox/BarCounts"]
+custom_minimum_size = Vector2(10, 10)
+layout_mode = 2
+size_flags_vertical = 4
+color = Color(0.56, 0.34, 0.88, 1)
+
+[node name="ProvinceNote" type="Label" parent="BottomPanel/Columns/InfoCol/RegionStats"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(0.74, 0.77, 0.86, 1)
 autowrap_mode = 3
 
-[node name="VSeparator" type="VSeparator" parent="BottomPanel/Columns"]
+[node name="TraitGrid" type="GridContainer" parent="BottomPanel/Columns/InfoCol/RegionStats"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/h_separation = 14
+theme_override_constants/v_separation = 2
+columns = 2
+
+[node name="VSep1" type="VSeparator" parent="BottomPanel/Columns"]
+unique_name_in_owner = true
+modulate = Color(1, 1, 1, 0.5)
 layout_mode = 2
 
 [node name="EnergyCol" type="VBoxContainer" parent="BottomPanel/Columns"]
+unique_name_in_owner = true
 custom_minimum_size = Vector2(420, 0)
 layout_mode = 2
 theme_override_constants/separation = 6
@@ -165,27 +352,52 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="EnergyInfo" type="Label" parent="BottomPanel/Columns/EnergyCol"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(420, 0)
+[node name="EnergyDescBox" type="VBoxContainer" parent="BottomPanel/Columns/EnergyCol"]
 layout_mode = 2
 size_flags_vertical = 3
-theme_override_font_sizes/font_size = 16
+theme_override_constants/separation = 3
+
+[node name="EnergyHint" type="Label" parent="BottomPanel/Columns/EnergyCol/EnergyDescBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.72, 0.75, 0.84, 1)
+text = "Pilih energi di atas, sesuaikan dengan ciri desa."
 autowrap_mode = 3
 
-[node name="VSeparator2" type="VSeparator" parent="BottomPanel/Columns"]
+[node name="EnergyPro" type="Label" parent="BottomPanel/Columns/EnergyCol/EnergyDescBox"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(0.45, 0.86, 0.55, 1)
+autowrap_mode = 3
+
+[node name="EnergyCon" type="Label" parent="BottomPanel/Columns/EnergyCol/EnergyDescBox"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(0.95, 0.55, 0.45, 1)
+autowrap_mode = 3
+
+[node name="VSep2" type="VSeparator" parent="BottomPanel/Columns"]
+unique_name_in_owner = true
+modulate = Color(1, 1, 1, 0.5)
 layout_mode = 2
 
 [node name="StartCol" type="VBoxContainer" parent="BottomPanel/Columns"]
-custom_minimum_size = Vector2(250, 0)
+custom_minimum_size = Vector2(246, 0)
 layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="NameLabel" type="Label" parent="BottomPanel/Columns/StartCol"]
+[node name="NameBox" type="VBoxContainer" parent="BottomPanel/Columns/StartCol"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="NameLabel" type="Label" parent="BottomPanel/Columns/StartCol/NameBox"]
 layout_mode = 2
 text = "4. Nama komunitas (wajib diisi)"
 
-[node name="NameEdit" type="LineEdit" parent="BottomPanel/Columns/StartCol"]
+[node name="NameEdit" type="LineEdit" parent="BottomPanel/Columns/StartCol/NameBox"]
 unique_name_in_owner = true
 layout_mode = 2
 placeholder_text = "Tim KKN Tematik"
@@ -196,18 +408,25 @@ layout_mode = 2
 size_flags_vertical = 3
 mouse_filter = 2
 
-[node name="StartBtn" type="Button" parent="BottomPanel/Columns/StartCol"]
+[node name="StartBox" type="VBoxContainer" parent="BottomPanel/Columns/StartCol"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="StartBtn" type="Button" parent="BottomPanel/Columns/StartCol/StartBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 42)
 layout_mode = 2
 theme_override_font_sizes/font_size = 16
 text = "Mulai KKN"
 
-[node name="BackBtn" type="Button" parent="BottomPanel/Columns/StartCol"]
+[node name="MissingHint" type="Label" parent="BottomPanel/Columns/StartCol/StartBox"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 32)
+custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
-text = "Kembali"
+theme_override_colors/font_color = Color(0.82, 0.72, 0.48, 1)
+horizontal_alignment = 1
+autowrap_mode = 3
 
 [node name="PratinjauEditor" type="TextureRect" parent="."]
 layout_mode = 1

@@ -21,6 +21,9 @@ const IMG_SIZE := Vector2(256, 144)
 var _scroll: ScrollContainer
 var _fit_pending := false
 var _card: Control
+## Fakta dunia nyata + sumbernya disembunyikan di balik tombol ini supaya kartu tetap ringkas.
+var _fact_btn: Button
+var _fact_shown := false
 
 
 func _ready() -> void:
@@ -48,15 +51,42 @@ func _ready() -> void:
 		# tata letak tidak berputar tanpa henti.
 		n.custom_minimum_size = Vector2(CARD_W - 44.0, 0)
 		n.size_flags_horizontal = Control.SIZE_FILL
+	# Tombol "Tahukah kamu?" tepat di atas baris pilihan: kartu hanya menampilkan masalah, kesiapan,
+	# dan pilihannya; fakta + sumber dibuka kalau pemain mau.
+	_fact_btn = Button.new()
+	_fact_btn.focus_mode = Control.FOCUS_NONE
+	_fact_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_fact_btn.custom_minimum_size = Vector2(0, 32)
+	_fact_btn.add_theme_font_size_override("font_size", 16)
+	_fact_btn.tooltip_text = "Fakta dunia nyata dan sumbernya"
+	_fact_btn.pressed.connect(_toggle_fact)
+	_fact_btn.visible = false
+	vbox.add_child(_fact_btn)
+	vbox.move_child(_fact_btn, buttons_box.get_index())
 
 
 ## buttons: teks tombol. callback menerima index tombol yang dipilih.
 ## disabled: index tombol yang tidak bisa diklik (mis. pilihan yang belum terjangkau).
-func show_card(title: String, image: Texture2D, body: String, fact: String, buttons: Array, callback: Callable = Callable(), disabled: Array = []) -> void:
-	_queue.append({"title": title, "image": image, "body": body, "fact": fact, "buttons": buttons, "callback": callback, "disabled": disabled})
+## fact_toggle: fakta + sumbernya disembunyikan di balik tombol "Tahukah kamu?" (kartu event).
+func show_card(title: String, image: Texture2D, body: String, fact: String, buttons: Array, callback: Callable = Callable(), disabled: Array = [], fact_toggle: bool = false) -> void:
+	_queue.append({"title": title, "image": image, "body": body, "fact": fact, "buttons": buttons, "callback": callback, "disabled": disabled, "fact_toggle": fact_toggle})
 	Game.hold(&"modal")
 	if _current.is_empty() and not _in_callback:
 		_show_next()
+
+
+## Buka/tutup fakta dunia nyata (dan sumbernya) di dalam kartu.
+func _toggle_fact() -> void:
+	Audio.sfx(&"click")
+	_fact_shown = not _fact_shown
+	fact_label.visible = _fact_shown
+	_update_fact_btn()
+	_fit_scroll.call_deferred()
+
+
+func _update_fact_btn() -> void:
+	_fact_btn.visible = _current.get("fact_toggle", false) and String(_current.get("fact", "")) != ""
+	_fact_btn.text = "- Tahukah kamu?" if _fact_shown else "+ Tahukah kamu?"
 
 
 func current_title() -> String:
@@ -97,7 +127,10 @@ func _show_next() -> void:
 	image_rect.visible = _current["image"] != null
 	body_label.text = _current["body"]
 	fact_label.text = _current["fact"]
-	fact_label.visible = _current["fact"] != ""
+	# Kartu dengan fact_toggle: fakta + sumbernya tersembunyi sampai pemain menekan tombolnya.
+	_fact_shown = false
+	fact_label.visible = fact_label.text != "" and not _current.get("fact_toggle", false)
+	_update_fact_btn()
 	for c in buttons_box.get_children():
 		c.queue_free()
 	var labels: Array = _current["buttons"]

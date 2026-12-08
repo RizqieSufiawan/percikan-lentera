@@ -44,6 +44,8 @@ func _ready() -> void:
 		if not province_panel.visible:
 			map.set_selected(&"")
 		_update_province_tab())
+	# Kartu popup mengubah tata letak layar: lihat _update_popup_declutter.
+	modal.visibility_changed.connect(_update_popup_declutter)
 	_build_province_tab()
 	_build_speed_buttons()
 	_build_legend()
@@ -92,6 +94,7 @@ func _process(delta: float) -> void:
 	if _missions_pending():
 		_refresh_missions()
 	_combo_time = maxf(0.0, _combo_time - delta)
+	_update_popup_declutter()
 	_fit_panels()
 	_sync_map_village()
 	if not Game.is_running():
@@ -526,6 +529,42 @@ func _select_province(id: StringName) -> void:
 	province_panel.show_province(id)
 
 
+# ---------------------------------------------------------------- layar saat kartu popup terbuka
+# Playtest: kartu popup bertabrakan dengan kartu "Peristiwa" dan panel wilayah. Selama kartu popup
+# terbuka, keduanya disembunyikan (dikembalikan lagi setelah kartu ditutup) dan latar diredupkan
+# lebih kuat, supaya yang dibaca hanya masalah, kesiapan, dan pilihannya.
+
+var _popup_active := false
+var _popup_province: StringName = &""
+
+
+## Dipanggil saat tampilnya kartu berubah DAN tiap frame (murah): event membuka panel wilayahnya
+## sendiri, jadi menyembunyikan sekali saja tidak cukup.
+func _update_popup_declutter() -> void:
+	var busy: bool = modal.is_busy()
+	if busy:
+		if not _popup_active:
+			_popup_active = true
+			_popup_province = province_panel.province_id if province_panel.visible else &""
+		if feed.visible:
+			feed.hide()
+		if province_panel.visible:
+			province_panel.hide()
+		# Tab panel wilayah di tepi kanan ikut disembunyikan (panelnya mungkin sudah tertutup).
+		if _province_tab and _province_tab.visible:
+			_province_tab.hide()
+		return
+	if not _popup_active:
+		return
+	_popup_active = false
+	_apply_reveal()
+	if _popup_province != &"" and Game.sim != null and Game.sim.provinces.has(_popup_province):
+		province_panel.show_province(_popup_province)
+		map.set_selected(_popup_province)
+	_popup_province = &""
+	_update_province_tab()
+
+
 # ---------------------------------------------------------------- tab panel wilayah
 # Saat panel kanan tertutup, sebuah tab kecil menempel di tepi kanan layar. Klik tab = panel
 # wilayah terakhir yang dibuka meluncur masuk lagi (awal permainan: wilayah awal tim KKN).
@@ -581,7 +620,7 @@ func _update_province_tab() -> void:
 	var id := _last_province if _last_province != &"" else Game.sim.start_province
 	var st: Simulation.ProvinceState = Game.sim.provinces.get(id)
 	_province_tab_label.text = st.data.short_name if st else "Wilayah"
-	var want := not province_panel.visible and _outro_t < 0.0
+	var want: bool = not province_panel.visible and _outro_t < 0.0 and not modal.is_busy()
 	if want and not _province_tab.visible:
 		# Tab muncul meluncur dari tepi kanan.
 		_province_tab.visible = true
@@ -680,12 +719,13 @@ func _on_event(e: EventData, province_id: StringName) -> void:
 					if not helps.is_empty():
 						out += "\nUpgrade yang membantu lain kali: %s." % ", ".join(helps)
 				modal.show_card("Hasil: " + e.title, null, out, "", ["Lanjut"]),
-			blocked)
+			blocked, true)
 		return
 	modal.show_card(title, e.image, e.body.format(ctx), e.fact, [e.option_a.label, e.option_b.label],
 		func(i: int):
 			var result := Game.sim.answer_event(e, province_id, i)
-			modal.show_card("Hasil", null, result, "", ["Lanjut"]))
+			modal.show_card("Hasil", null, result, "", ["Lanjut"]),
+		[], true)
 
 
 func _on_offer(o: GovOfferData) -> void:
@@ -718,7 +758,7 @@ func _on_milestone(m: MilestoneData, report: Dictionary) -> void:
 	var img: Texture2D = m.image if m.image else Game.db.ui.end_win
 	feed.push(img, "Tonggak: " + m.title, "Nusantara  |  " + Game.sim.date_text(), text)
 	if m.major:
-		modal.show_card("Tonggak: " + m.title, img, text, m.source, ["Lanjut"])
+		modal.show_card("Tonggak: " + m.title, img, text, m.source, ["Lanjut"], Callable(), [], true)
 	else:
 		var r_ok: bool = report.get("on_track", false)
 		toast(Game.sim.milestone_short(m, report), Palette.INDEPENDENT if r_ok else Palette.LIT)
@@ -1042,7 +1082,8 @@ func _apply_reveal() -> void:
 	# Komunitas tampil per wilayah di peta (bar kecil di bawah label), bukan di panel kiri.
 	$StatsPanel/VBox/CommunityRow.visible = false
 	_welfare_row().visible = post
-	feed.visible = lit
+	# Kartu "Peristiwa" ikut disembunyikan selama kartu popup terbuka (lihat _update_popup_declutter).
+	feed.visible = lit and not modal.is_busy()
 	if _auto_btn:
 		_auto_btn.visible = lit
 	$TopPanel/VBox/ResRow.visible = post
