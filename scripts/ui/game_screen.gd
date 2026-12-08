@@ -1595,6 +1595,43 @@ var _combo_time := 0.0
 ## Gelembung muncul di atas kloter yang sudah berenergi bersih (warga desa itu ingin terlibat).
 ## Tiga jenis: lentera (Poin), ide warga (Komunitas wilayah naik), bintang emas (langka, Poin 3x,
 ## melayang lebih cepat). Klik beruntun dalam beberapa detik memberi combo.
+## Alas gelembung: piringan gelap berbingkai krem + bayangan jatuh, supaya gelembung kuning
+## tetap menonjol di atas wilayah yang sudah menyala kuning/toska (masukan playtest).
+static var _backing_tex: Texture2D
+static var _shadow_tex: Texture2D
+
+
+static func _disc_texture(fill: Color, ring: Color) -> Texture2D:
+	# Grid seni 11x11 (1 piksel seni = 4 piksel layar), lingkaran berpiksel.
+	var n := 11
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	var c := (n - 1) / 2.0
+	for y in n:
+		for x in n:
+			var d := Vector2(x - c, y - c).length()
+			if d <= 4.6:
+				img.set_pixel(x, y, fill)
+			elif d <= 5.6:
+				img.set_pixel(x, y, ring)
+	return ImageTexture.create_from_image(img)
+
+
+func _add_bubble_backing(b: Control) -> void:
+	if _backing_tex == null:
+		_backing_tex = _disc_texture(Color(Palette.NIGHT, 0.82), Color(Palette.CREAM, 0.95))
+		_shadow_tex = _disc_texture(Color(0, 0, 0, 0.5), Color(0, 0, 0, 0.5))
+	for k in 2:
+		var t := TextureRect.new()
+		t.texture = _shadow_tex if k == 0 else _backing_tex
+		t.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		t.size = Vector2(44, 44)
+		t.position = Vector2(-7, -7) + (Vector2(0, 4) if k == 0 else Vector2.ZERO)
+		t.show_behind_parent = true
+		t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(t)
+
+
 func _spawn_bubble() -> void:
 	var sim := Game.sim
 	var spots: Array = []
@@ -1627,6 +1664,7 @@ func _spawn_bubble() -> void:
 		"emas": "Bintang emas di %s! Poin 3x, cepat hilang."}[kind] % where
 	var base := (map.village_center(id, v.index) if v else map.node_center(id)) + Vector2(-15, -34)
 	b.position = base
+	_add_bubble_backing(b)
 	bubble_layer.add_child(b)
 	# Gelembung pertama dijelaskan lewat notifikasi singkat (dulu langkah tutorial terpisah).
 	if not sim.counters.has(&"bubble_hint"):
